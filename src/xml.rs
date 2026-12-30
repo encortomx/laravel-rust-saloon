@@ -114,26 +114,22 @@ pub fn decode(input: &str) -> Result<Value> {
         let event = reader.read_event().map_err(|error| Error::Decode(error.to_string()))?;
         match event {
             Event::Start(start) => {
-                stack.push(Frame::new(String::from_utf8_lossy(start.name().as_ref()).into_owned()));
+                stack.push(Frame::new(start.name().as_ref().to_owned()));
             }
             Event::Empty(empty) => {
-                let frame = Frame::new(String::from_utf8_lossy(empty.name().as_ref()).into_owned());
+                let frame = Frame::new(empty.name().as_ref().to_owned());
                 let (name, value) = frame.finish();
                 if let Some(parent) = stack.last_mut() {
                     insert(&mut parent.children, name, value);
                 }
             }
             Event::Text(text) => {
-                let unescaped = text.xml_content().map_err(|error| Error::Decode(error.to_string()))?;
                 if let Some(top) = stack.last_mut() {
-                    top.text.push_str(&unescaped);
+                    top.text.push_str(&text.xml10_content());
                 }
             }
             Event::GeneralRef(reference) => {
-                let raw = format!(
-                    "&{};",
-                    reference.decode().map_err(|error| Error::Decode(error.to_string()))?
-                );
+                let raw = format!("&{};", &*reference);
                 let resolved = quick_xml::escape::unescape(&raw).map_err(|error| Error::Decode(error.to_string()))?;
                 if let Some(top) = stack.last_mut() {
                     top.text.push_str(&resolved);
@@ -141,7 +137,7 @@ pub fn decode(input: &str) -> Result<Value> {
             }
             Event::CData(data) => {
                 if let Some(top) = stack.last_mut() {
-                    top.text.push_str(&String::from_utf8_lossy(&data));
+                    top.text.push_str(&data);
                 }
             }
             Event::End(_) => {
