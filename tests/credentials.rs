@@ -3,9 +3,10 @@ mod common;
 use std::sync::{Arc, Mutex};
 
 use laravel::Application;
+use laravel::http::client::reqwest::redirect::Policy;
 use laravel_saloon::oauth2::client_credentials;
 use laravel_saloon::prelude::*;
-use laravel_saloon::{MockClient, MockResponse, OAuthConfig, OAuthToken};
+use laravel_saloon::{MockClient, MockResponse, OAuthConfig, OAuthToken, SoloRequest, send_solo};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
 
@@ -181,4 +182,72 @@ async fn a_redirect_within_the_host_is_followed(_app: Application) {
 
     assert!(response.successful());
     assert!(server.await.unwrap().contains("secret-key"));
+}
+
+struct Post;
+
+impl Request for Post {
+    fn method(&self) -> Method {
+        Method::POST
+    }
+    fn endpoint(&self) -> String {
+        "start".to_owned()
+    }
+    fn headers(&self) -> Vec<(String, String)> {
+        vec![("x-api-key".to_owned(), "secret-key".to_owned())]
+    }
+    fn body(&self) -> Option<Body> {
+        Some(Body::Json(serde_json::json!({ "password": "secret-value" })))
+    }
+}
+
+struct Plain(String);
+
+impl Connector for Plain {
+    fn base_url(&self) -> String {
+        self.0.clone()
+    }
+}
+
+#[laravel::test(app = common::create)]
+async fn a_redirect_to_another_host_never_receives_plain_headers_or_the_body(_app: Application) {
+    let (base, received) = redirecting_server("307 Temporary Redirect").await;
+
+    let response = Plain(base).send(&Post).await.unwrap();
+
+    assert_eq!(response.status().as_u16(), 307);
+    assert!(received.lock().unwrap().is_empty());
+}
+
+#[laravel::test(app = common::create)]
+async fn a_solo_request_never_follows_a_redirect_to_another_host(_app: Application) {
+    let (base, received) = redirecting_server("302 Found").await;
+    let solo = SoloRequest::new(Method::GET, format!("{base}/start")).header("x-api-key", "secret-key");
+
+    let response = send_solo(&solo).await.unwrap();
+
+    assert_eq!(response.status().as_u16(), 302);
+    assert!(received.lock().unwrap().is_empty());
+}
+
+struct Following(String);
+
+impl Connector for Following {
+    fn base_url(&self) -> String {
+        self.0.clone()
+    }
+    fn middleware(&self) -> Middleware {
+        Middleware::default()
+            .on_request(|pending| pending.configure_transport(|transport| transport.redirect(Policy::limited(3))))
+    }
+}
+
+#[laravel::test(app = common::create)]
+async fn a_middleware_may_follow_redirects_to_another_host(_app: Application) {
+    let (base, received) = redirecting_server("302 Found").await;
+
+    let response = Following(base).send(&Get("start")).await.unwrap();
+
+    assert!(response.successful());
+    assert_eq!(received.lock().unwrap().len(), 1);
 }

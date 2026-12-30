@@ -1,7 +1,6 @@
 //! Saloon authenticators: token, basic, header, query, multi, and OAuth2.
 
 use laravel::http::client::PendingRequest;
-use laravel::http::client::reqwest::redirect::Policy;
 
 use crate::error::Result;
 use crate::oauth2::OAuthAuthenticator;
@@ -75,32 +74,10 @@ impl Authenticator {
         match self {
             Self::Token(token) => pending.token(token),
             Self::Basic { username, password } => pending.basic_auth(username, password),
-            // The transport drops `Authorization` on a redirect to another host, but no other header.
-            Self::Header { name, value } => stay_on_origin(pending.header(name, value)),
+            Self::Header { name, value } => pending.header(name, value),
             Self::Query { name, value } => pending.query(vec![(name.clone(), value.clone())]),
             Self::Multi(items) => items.iter().fold(pending, |pending, item| item.apply(pending)),
             Self::OAuth(oauth) => pending.token(oauth.access_token()),
         }
     }
-}
-
-const MAX_REDIRECTS: usize = 10;
-
-/// Follow redirects only within the origin the request was sent to. Any other redirect is returned
-/// as the response, so what the request carries never reaches another host.
-pub(crate) fn stay_on_origin(pending: PendingRequest) -> PendingRequest {
-    pending.configure_transport(|transport| {
-        transport.redirect(Policy::custom(|attempt| {
-            let same_origin = attempt
-                .previous()
-                .first()
-                .is_some_and(|first| first.origin() == attempt.url().origin());
-
-            if same_origin && attempt.previous().len() <= MAX_REDIRECTS {
-                attempt.follow()
-            } else {
-                attempt.stop()
-            }
-        }))
-    })
 }

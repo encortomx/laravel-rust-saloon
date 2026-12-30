@@ -4,6 +4,7 @@ use std::future::Future;
 use std::sync::Arc;
 use std::time::Duration;
 
+use laravel::http::client::reqwest::redirect::Policy;
 use laravel::http::client::{Backoff, PendingRequest};
 use laravel::time::ExactDuration;
 
@@ -159,7 +160,7 @@ where
         auth.prepare().await?;
     }
 
-    let mut pending = laravel::http::client::request(request.method(), url);
+    let mut pending = stay_on_origin(laravel::http::client::request(request.method(), url));
 
     for (name, value) in connector.headers().into_iter().chain(request.headers()) {
         pending = pending.header(&name, value);
@@ -231,4 +232,25 @@ fn with_retries(pending: PendingRequest, config: &Config, attempts: u32) -> Pend
     };
     // Status errors are only retried when the request ensures a successful status.
     pending.ensure_successful()
+}
+
+const MAX_REDIRECTS: usize = 10;
+
+/// Follow redirects only within the origin the request was sent to. Any other redirect is returned
+/// as the response, so what the request carries never reaches another host.
+pub(crate) fn stay_on_origin(pending: PendingRequest) -> PendingRequest {
+    pending.configure_transport(|transport| {
+        transport.redirect(Policy::custom(|attempt| {
+            let same_origin = attempt
+                .previous()
+                .first()
+                .is_some_and(|first| first.origin() == attempt.url().origin());
+
+            if same_origin && attempt.previous().len() <= MAX_REDIRECTS {
+                attempt.follow()
+            } else {
+                attempt.stop()
+            }
+        }))
+    })
 }

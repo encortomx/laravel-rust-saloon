@@ -36,8 +36,9 @@ An endpoint is relative to the base URL. An absolute one is refused, because the
 credentials would go to that host. For an endpoint you trust, set `allow_base_url_override` in the
 `Config` of the request or connector.
 
-A request with a header authenticator, and any request to a token endpoint, follows redirects only
-within the same origin. A redirect to another host is returned as the response.
+Redirects are followed only within the same scheme, host and port, so headers, keys and bodies never
+reach another host. Any other redirect is returned as the response. To follow it, set another
+redirect policy with `configure_transport` in a request middleware.
 
 Register the application's HTTP client once, in `with_services`:
 

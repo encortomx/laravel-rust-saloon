@@ -10,7 +10,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use serde_json::Value;
 
-use crate::auth::stay_on_origin;
+use crate::connector::stay_on_origin;
 use crate::error::{Error, Result};
 
 /// Endpoints and client credentials for an OAuth2 server.
