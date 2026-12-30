@@ -17,7 +17,8 @@ pub trait Request: Send + Sync {
     /// The HTTP method.
     fn method(&self) -> Method;
 
-    /// The endpoint, appended to the connector's base URL. An absolute URL is used as is.
+    /// The endpoint, appended to the connector's base URL. An absolute URL is an error unless
+    /// [`Config::allow_base_url_override`] is set.
     fn endpoint(&self) -> String;
 
     /// Headers for this request. They override the connector's headers.

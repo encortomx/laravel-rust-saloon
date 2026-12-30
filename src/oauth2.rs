@@ -9,6 +9,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use serde_json::Value;
 
+use crate::auth::stay_on_origin;
 use crate::error::{Error, Result};
 
 /// Endpoints and client credentials for an OAuth2 server.
@@ -231,7 +232,7 @@ async fn request_token(
     form: Vec<(String, String)>,
     basic: Option<(String, String)>,
 ) -> Result<OAuthToken> {
-    let mut pending = laravel::http::client::post(endpoint).accept_json().form(form);
+    let mut pending = stay_on_origin(laravel::http::client::post(endpoint).accept_json().form(form));
     if let Some((user, password)) = basic {
         pending = pending.basic_auth(user, password);
     }

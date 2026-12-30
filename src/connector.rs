@@ -95,17 +95,36 @@ pub async fn send_solo(request: &SoloRequest) -> Result<Response> {
     dispatch(&NullConnector, request).await
 }
 
-pub(crate) fn join_url(base: &str, endpoint: &str) -> String {
-    if endpoint.starts_with("http://") || endpoint.starts_with("https://") || base.is_empty() {
-        return endpoint.to_owned();
+/// Join the base URL and the endpoint. An absolute endpoint would take the connector's credentials to
+/// another host, so it's refused unless the config allows it.
+pub(crate) fn join_url(base: &str, endpoint: &str, allow_override: bool) -> Result<String> {
+    if base.is_empty() {
+        return Ok(endpoint.to_owned());
+    }
+    if is_absolute(endpoint) {
+        return if allow_override {
+            Ok(endpoint.to_owned())
+        } else {
+            Err(Error::AbsoluteEndpoint)
+        };
     }
     if endpoint.is_empty() {
-        return base.to_owned();
+        return Ok(base.to_owned());
     }
-    format!("{}/{}", base.trim_end_matches('/'), endpoint.trim_start_matches('/'))
+    Ok(format!(
+        "{}/{}",
+        base.trim_end_matches('/'),
+        endpoint.trim_start_matches('/')
+    ))
 }
 
-/// The full send pipeline. Order: cache lookup, rate limit, delay, auth refresh, build,
+fn is_absolute(endpoint: &str) -> bool {
+    endpoint.trim_start().split_once("://").is_some_and(|(scheme, _)| {
+        !scheme.is_empty() && scheme.chars().all(|c| c.is_ascii_alphanumeric() || "+-.".contains(c))
+    })
+}
+
+/// The full send pipeline. Order: URL check, cache lookup, rate limit, delay, auth refresh, build,
 /// send with retries, response middleware, throw-on-error, cache store.
 pub(crate) async fn dispatch<C, R>(connector: &C, request: &R) -> Result<Response>
 where
@@ -113,6 +132,11 @@ where
     R: Request + ?Sized,
 {
     let config = connector.config().merged(&request.config());
+    let url = join_url(
+        &connector.base_url(),
+        &request.endpoint(),
+        config.allow_base_url_override.unwrap_or(false),
+    )?;
     let policy = request.cache();
     let cache = connector.cache_driver();
 
@@ -135,7 +159,6 @@ where
         auth.prepare().await?;
     }
 
-    let url = join_url(&connector.base_url(), &request.endpoint());
     let mut pending = laravel::http::client::request(request.method(), url);
 
     for (name, value) in connector.headers().into_iter().chain(request.headers()) {

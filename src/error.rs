@@ -24,6 +24,10 @@ pub enum Error {
     #[error("could not decode the response: {0}")]
     Decode(String),
 
+    /// The endpoint is an absolute URL, which would send the connector's credentials to another host.
+    #[error("the endpoint must be relative to the base URL; set `allow_base_url_override` to trust an absolute one")]
+    AbsoluteEndpoint,
+
     /// A rate limit bucket is full. Saloon's `RateLimitReachedException`.
     #[error("rate limit `{limit}` reached, retry after {retry_after:?}")]
     RateLimitReached { limit: String, retry_after: Duration },

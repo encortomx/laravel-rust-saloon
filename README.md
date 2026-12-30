@@ -32,6 +32,13 @@ let response = GitHub.send(&GetUser("taylor".into())).await?;
 
 Sending needs an application context, so call it from a handler, job, or `#[laravel::test]`.
 
+An endpoint is relative to the base URL. An absolute one is refused, because the connector's
+credentials would go to that host. For an endpoint you trust, set `allow_base_url_override` in the
+`Config` of the request or connector.
+
+A request with a header authenticator, and any request to a token endpoint, follows redirects only
+within the same origin. A redirect to another host is returned as the response.
+
 Register the application's HTTP client once, in `with_services`:
 
 ```rust

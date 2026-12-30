@@ -25,6 +25,10 @@ pub struct Config {
     pub accept_json: Option<bool>,
     /// Header that carries an API version, as `(name, value)` (Saloon `HasApiVersion`).
     pub api_version: Option<(String, String)>,
+    /// Let an absolute URL in an endpoint replace the base URL (Saloon `$allowBaseUrlOverride`).
+    ///
+    /// The connector's credentials go to that URL too, so only allow it for endpoints you trust.
+    pub allow_base_url_override: Option<bool>,
 }
 
 impl Config {
@@ -40,6 +44,7 @@ impl Config {
             throw_on_error: other.throw_on_error.or(self.throw_on_error),
             accept_json: other.accept_json.or(self.accept_json),
             api_version: other.api_version.clone().or_else(|| self.api_version.clone()),
+            allow_base_url_override: other.allow_base_url_override.or(self.allow_base_url_override),
         }
     }
 
