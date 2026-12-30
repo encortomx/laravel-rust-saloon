@@ -5,7 +5,7 @@ use std::sync::{Arc, Mutex};
 use laravel::Application;
 use laravel_saloon::oauth2::client_credentials;
 use laravel_saloon::prelude::*;
-use laravel_saloon::{MockClient, MockResponse, OAuthConfig};
+use laravel_saloon::{MockClient, MockResponse, OAuthConfig, OAuthToken};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
 
@@ -91,6 +91,16 @@ async fn other_relative_forms_stay_on_the_base_host(_app: Application) {
 
     mock.assert_sent_count(6);
     mock.assert_not_sent(|request| !request.url().starts_with("https://api.example.com/"));
+}
+
+#[test]
+fn debug_output_hides_oauth_secrets() {
+    let config = OAuthConfig::new("client", "https://auth.example.com/token").client_secret("top-secret");
+    let token = OAuthToken::new("access-secret").with_refresh_token("refresh-secret");
+    let output = format!("{config:?} {token:?}");
+
+    assert!(output.contains("client"));
+    assert!(!output.contains("secret\""), "{output}");
 }
 
 /// A server that sends the first request on to a second server, and the raw requests that one got.

@@ -4,6 +4,7 @@
 //! with HTTP basic auth. [`OAuthAuthenticator`] holds a token, refreshes it before a request when it
 //! has expired, and reports the refreshed token through `on_refresh` so it can be persisted.
 
+use std::fmt;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -13,7 +14,7 @@ use crate::auth::stay_on_origin;
 use crate::error::{Error, Result};
 
 /// Endpoints and client credentials for an OAuth2 server.
-#[derive(Debug, Clone, Default)]
+#[derive(Clone, Default)]
 pub struct OAuthConfig {
     /// Client identifier.
     pub client_id: String,
@@ -27,6 +28,21 @@ pub struct OAuthConfig {
     pub authorize_endpoint: Option<String>,
     /// Token endpoint.
     pub token_endpoint: String,
+}
+
+const REDACTED: &str = "<redacted>";
+
+impl fmt::Debug for OAuthConfig {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("OAuthConfig")
+            .field("client_id", &self.client_id)
+            .field("client_secret", &self.client_secret.as_ref().map(|_| REDACTED))
+            .field("redirect_uri", &self.redirect_uri)
+            .field("default_scopes", &self.default_scopes)
+            .field("authorize_endpoint", &self.authorize_endpoint)
+            .field("token_endpoint", &self.token_endpoint)
+            .finish()
+    }
 }
 
 impl OAuthConfig {
@@ -65,7 +81,7 @@ impl OAuthConfig {
 }
 
 /// An access token, with its refresh token and expiry (unix seconds).
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct OAuthToken {
     /// Bearer token sent with requests.
     pub access_token: String,
@@ -75,6 +91,17 @@ pub struct OAuthToken {
     pub expires_at: Option<u64>,
     /// Token type, usually `Bearer`.
     pub token_type: Option<String>,
+}
+
+impl fmt::Debug for OAuthToken {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("OAuthToken")
+            .field("access_token", &REDACTED)
+            .field("refresh_token", &self.refresh_token.as_ref().map(|_| REDACTED))
+            .field("expires_at", &self.expires_at)
+            .field("token_type", &self.token_type)
+            .finish()
+    }
 }
 
 impl OAuthToken {
